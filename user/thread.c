@@ -55,6 +55,7 @@ lock_release(struct lock_t *lock)
   // Make the critical section's stores visible before releasing.
   __sync_synchronize();
 
-  // Atomically set locked = 0 (amoswap.w.rl).
+  // Set locked = 0 with release semantics (compiles to a fence
+  // followed by an aligned word store, which is atomic on RISC-V).
   __sync_lock_release(&lock->locked);
 }
