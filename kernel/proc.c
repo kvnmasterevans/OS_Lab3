@@ -116,7 +116,6 @@ allocproc(void)
     if(p->state == UNUSED) {
       goto found;
     } else {
-      p->thread_id = 0;
       release(&p->lock);
     }
   }
@@ -137,6 +136,47 @@ found:
   // An empty user page table.
   p->pagetable = proc_pagetable(p);
   if(p->pagetable == 0){
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
+
+  // Set up new context to start executing at forkret,
+  // which returns to user space.
+  memset(&p->context, 0, sizeof(p->context));
+  p->context.ra = (uint64)forkret;
+  p->context.sp = p->kstack + PGSIZE;
+
+  return p;
+}
+
+// Like allocproc(), but for a thread created by clone(): allocates the
+// PCB, a private trapframe and a kernel context, but NO page table, since
+// the thread shares its parent's address space. The caller sets
+// p->pagetable and maps the trapframe.
+// Returns with p->lock held, or 0 on failure.
+static struct proc*
+allocproc_thread(void)
+{
+  struct proc *p;
+
+  for(p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if(p->state == UNUSED) {
+      goto found;
+    } else {
+      release(&p->lock);
+    }
+  }
+  return 0;
+
+found:
+  p->pid = allocpid();
+  p->thread_id = 0;
+  p->state = USED;
+
+  // Allocate a trapframe page.
+  if((p->trapframe = (struct trapframe *)kalloc()) == 0){
     freeproc(p);
     release(&p->lock);
     return 0;
@@ -353,10 +393,10 @@ clone(void *stack)
   struct proc *pp;
 
 
-  if((np = allocproc()) == 0)
+  // allocate a PCB and trapframe only; the page table is shared.
+  if((np = allocproc_thread()) == 0)
      return -1;
 
-  proc_freepagetable(np->pagetable, np->sz);
   np->pagetable = p->pagetable;
   np->sz = p->sz;
   //set thread id
@@ -416,6 +456,12 @@ clone(void *stack)
   np->trapframe->a0 = 0;
   np->trapframe->sp = (uint64)stack;
 
+  // give the thread its own copies of the open file descriptors
+  // (like fork()), so it can use stdout etc.
+  for(int i = 0; i < NOFILE; i++)
+    if(p->ofile[i])
+      np->ofile[i] = filedup(p->ofile[i]);
+
   safestrcpy(np->name, p->name, sizeof(p->name));
   np->cwd = idup(p->cwd);
   uint64 pid = np->pid;
@@ -426,8 +472,6 @@ clone(void *stack)
   //np->parent = p;
   //release(&wait_lock);
   
-  printf("clone: created child pid %d, thread id %d\n",
-       np->pid, np->thread_id);
   //acquire(&np->lock);
   np->state = RUNNABLE;
   release(&np->lock);
