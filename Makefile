@@ -63,6 +63,13 @@ CFLAGS += -ffreestanding -fno-common -nostdlib -mno-relax
 CFLAGS += -I.
 CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
 
+# Newer toolchains (e.g. Ubuntu's GCC 15) default to the RVA23 profile and emit
+# vector/Zcb instructions that xv6 and QEMU's default CPU don't support.
+# Pin the base ISA when the compiler accepts it.
+XV6_MARCH := $(shell $(CC) -march=rv64gc -mabi=lp64d -E -x c /dev/null >/dev/null 2>&1 && echo -march=rv64gc -mabi=lp64d)
+CFLAGS += $(XV6_MARCH)
+ASFLAGS += $(XV6_MARCH)
+
 # Disable PIE when possible (for Ubuntu 16.10 toolchain)
 ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]no-pie'),)
 CFLAGS += -fno-pie -no-pie
