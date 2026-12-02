@@ -28,9 +28,11 @@ main(void)
     exit(0);
   }
 
-  printf("Parent: clone returned PID %d\n", pid);
-
+  // Wait before printing: printf issues one write() per character, so
+  // printing while the child thread is also printing interleaves the
+  // two lines on a multi-core run (CPUS=3).
   int child_pid = wait(0);
+  printf("Parent: clone returned PID %d\n", pid);
   printf("Shared memory result: %d\n", *result);
   printf("Parent: wait returned PID %d\n", child_pid);
 

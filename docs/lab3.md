@@ -812,8 +812,11 @@ Our own limitations:
 * **`exec()` or `kill()` of a process with live threads is not handled**, in line with
   the handout's assumptions.
 * **Output from unsynchronized threads interleaves.** xv6's `printf()` writes one
-  character at a time, so in `clonetest` the parent's and thread's lines mix. In
-  `lab3_test` all printing happens under the lock.
+  character at a time, so lines printed concurrently by two threads mix (originally
+  `clonetest` printed "Child: clone returned 0" and "Parent: clone returned PID 4"
+  at the same time, giving `CPhairlendt::  clcolnoen ...`). `clonetest` now prints the
+  parent's lines only after `wait()` returns, and in `lab3_test` all printing happens
+  under the lock.
 
 ---
 
